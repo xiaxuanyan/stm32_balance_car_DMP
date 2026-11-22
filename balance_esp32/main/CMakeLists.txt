@@ -5,6 +5,8 @@ idf_component_register(
         "../balance_protocol.c"
         "../st7789.c"
         "../espnow_main.c"
+    PRIV_INCLUDE_DIRS
+        "../../common"
     PRIV_REQUIRES
         esp_driver_gpio
         esp_driver_spi

@@ -1,0 +1,17 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "gamepad_espnow/gamepad_espnow.c"
+        "uart/my_uart.c"
+    PRIV_INCLUDE_DIRS
+        "gamepad_espnow"
+        "uart"
+        "../../common"
+    PRIV_REQUIRES
+        esp_driver_uart
+        esp_event
+        esp_hw_support
+        esp_netif
+        esp_wifi
+        nvs_flash
+)

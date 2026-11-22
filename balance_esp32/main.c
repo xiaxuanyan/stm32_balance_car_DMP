@@ -28,6 +28,7 @@ void app_main(void)
     uint32_t loop_cnt = 0;
     while (1) {
         BalanceLink_Poll();
+        BalanceEspNow_Poll();
         ST7789_Poll();
 
         // 每跑 16 次主动让出 1 个系统节拍：

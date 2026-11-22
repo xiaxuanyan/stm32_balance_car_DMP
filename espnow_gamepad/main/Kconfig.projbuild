@@ -1,0 +1,10 @@
+menu "ESP-NOW"
+
+config DEMO_ESPNOW_CHANNEL
+    int "Wi-Fi channel"
+    range 1 11
+    default 1
+    help
+        Set the same channel on the gamepad and the balance board.
+
+endmenu
