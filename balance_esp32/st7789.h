@@ -29,6 +29,7 @@ typedef struct {
 void ST7789_Init(void);
 void ST7789_SetLinkOnline(bool online);
 void ST7789_SetStatus(const ST7789_Status *status);
+void ST7789_SetRemoteTargets(float speed, float turn, bool available);
 void ST7789_Poll(void);
 uint8_t ST7789_GetStatus(void);
 

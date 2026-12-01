@@ -36,6 +36,8 @@ DMA_ATTR static uint8_t cmd_buf[16];
 
 static ST7789_Status latest = {0}, snapshot = {0};
 static bool link_online = false, frame_online = false;
+static float remote_speed, remote_turn;
+static bool remote_targets_available;
 static uint8_t lcd_status = 0, text_row = 0, drawing = 0, init_phase = 0, init_index = 0;
 static uint8_t animation_frame = 0;
 static uint16_t draw_y = 0, draw_end = ST7789_HEIGHT, foreground = 0;
@@ -126,12 +128,18 @@ void ST7789_Init(void) {
   lcd_status = 0; init_phase = 0; init_index = 0;
   draw_y = 0; drawing = 0; animation_frame = 0;
   memset(&latest, 0, sizeof(latest));
+  remote_targets_available = false;
   gpio_set_level(ST7789_PIN_RST, 0);
   wait_until = now_ms() + 20U;
 }
 
 void ST7789_SetLinkOnline(bool online) { link_online = online; }
 void ST7789_SetStatus(const ST7789_Status *status) { if (status) latest = *status; }
+void ST7789_SetRemoteTargets(float speed, float turn, bool available) {
+  remote_speed = speed;
+  remote_turn = turn;
+  remote_targets_available = available;
+}
 uint8_t ST7789_GetStatus(void) { return lcd_status; }
 
 // ================= 以下渲染算法和原版完全一致 =================
@@ -146,8 +154,14 @@ static void format_line(void) {
   case 2: snprintf(text, sizeof(text), "FAULT %u", (unsigned)snapshot.fault); break;
   case 3: snprintf(text, sizeof(text), "ANGLE %8.2f", snapshot.angle); break;
   case 4: snprintf(text, sizeof(text), "GYRO  %8.2f", snapshot.gyro); break;
-  case 5: snprintf(text, sizeof(text), "ENC A %8.0f", snapshot.encoder_a); break;
-  case 6: snprintf(text, sizeof(text), "ENC B %8.0f", snapshot.encoder_b); break;
+  case 5:
+    if (remote_targets_available) snprintf(text, sizeof(text), "SPEED %8.2f", remote_speed);
+    else snprintf(text, sizeof(text), "SPEED %8s", "--");
+    break;
+  case 6:
+    if (remote_targets_available) snprintf(text, sizeof(text), "TURN  %8.2f", remote_turn);
+    else snprintf(text, sizeof(text), "TURN  %8s", "--");
+    break;
   case 7: snprintf(text, sizeof(text), "PWM A %5u", (unsigned)snapshot.pwm_a); break;
   case 8: snprintf(text, sizeof(text), "PWM B %5u", (unsigned)snapshot.pwm_b); break;
   default: snprintf(text, sizeof(text), "STBY %u KEY %u", (unsigned)snapshot.stby, (unsigned)snapshot.key); break;

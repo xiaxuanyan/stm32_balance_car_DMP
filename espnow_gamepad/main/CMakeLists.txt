@@ -3,11 +3,14 @@ idf_component_register(
         "main.c"
         "gamepad_espnow/gamepad_espnow.c"
         "uart/my_uart.c"
+        "joystick/joystick.c"
     PRIV_INCLUDE_DIRS
         "gamepad_espnow"
         "uart"
+        "joystick"
         "../../common"
     PRIV_REQUIRES
+        esp_adc
         esp_driver_uart
         esp_event
         esp_hw_support

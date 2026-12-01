@@ -1,8 +1,7 @@
 #include "gamepad_espnow.h"
 
-#include <string.h>
-
 #include <stdbool.h>
+#include <string.h>
 
 #include "esp_check.h"
 #include "esp_event.h"
@@ -11,6 +10,8 @@
 #include "esp_netif.h"
 #include "esp_now.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
@@ -18,6 +19,30 @@ static const char *const TAG = "gamepad_espnow";
 static const uint8_t BALANCE_MAC[ESP_NOW_ETH_ALEN] = {
     0x1c, 0x29, 0x04, 0x36, 0x6b, 0xf4,
 };
+
+static QueueHandle_t send_result_queue;
+/* Only the gamepad task accesses these two variables. */
+static bool send_pending;
+static gamepad_espnow_tx_stats_t tx_stats;
+
+static void on_send(const esp_now_send_info_t *info, esp_now_send_status_t status)
+{
+    (void)info;
+    (void)xQueueOverwrite(send_result_queue, &status);
+}
+
+static void collect_send_result(void)
+{
+    esp_now_send_status_t status;
+    if (send_pending && xQueueReceive(send_result_queue, &status, 0) == pdTRUE) {
+        send_pending = false;
+        if (status == ESP_NOW_SEND_SUCCESS) {
+            ++tx_stats.mac_ok;
+        } else {
+            ++tx_stats.mac_fail;
+        }
+    }
+}
 
 esp_err_t gamepad_espnow_init(void)
 {
@@ -56,11 +81,21 @@ esp_err_t gamepad_espnow_init(void)
     };
     memcpy(peer.peer_addr, BALANCE_MAC, sizeof(peer.peer_addr));
     ESP_GOTO_ON_ERROR(esp_now_add_peer(&peer), cleanup_espnow, TAG, "Balance peer setup failed");
+    send_result_queue = xQueueCreate(1, sizeof(esp_now_send_status_t));
+    if (!send_result_queue) {
+        ret = ESP_ERR_NO_MEM;
+        goto cleanup_espnow;
+    }
+    ESP_GOTO_ON_ERROR(esp_now_register_send_cb(on_send), cleanup_send_queue, TAG,
+                      "Send callback setup failed");
 
     ESP_LOGI(TAG, "My MAC: " MACSTR " | balance: " MACSTR " | channel=%d",
              MAC2STR(own_mac), MAC2STR(BALANCE_MAC), CONFIG_DEMO_ESPNOW_CHANNEL);
     return ESP_OK;
 
+cleanup_send_queue:
+    vQueueDelete(send_result_queue);
+    send_result_queue = NULL;
 cleanup_espnow:
     (void)esp_now_deinit();
 stop_wifi:
@@ -76,5 +111,20 @@ cleanup_event_loop:
 
 esp_err_t gamepad_espnow_send(const espnow_targets_t *targets)
 {
-    return esp_now_send(BALANCE_MAC, (const uint8_t *)targets, sizeof(*targets));
+    collect_send_result();
+    if (send_pending) {
+        return ESP_ERR_NOT_FINISHED;
+    }
+
+    const esp_err_t err = esp_now_send(BALANCE_MAC, (const uint8_t *)targets, sizeof(*targets));
+    send_pending = err == ESP_OK;
+    return err;
+}
+
+gamepad_espnow_tx_stats_t gamepad_espnow_take_tx_stats(void)
+{
+    collect_send_result();
+    const gamepad_espnow_tx_stats_t snapshot = tx_stats;
+    tx_stats = (gamepad_espnow_tx_stats_t){0};
+    return snapshot;
 }

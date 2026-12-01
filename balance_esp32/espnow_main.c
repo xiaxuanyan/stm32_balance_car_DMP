@@ -18,6 +18,9 @@
 #include "esp_wifi.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
+#include "st7789.h"
+
+#define TARGET_TIMEOUT_MS 500
 
 static const char *const TAG = "balance_espnow";
 static const uint8_t GAMEPAD_MAC[ESP_NOW_ETH_ALEN] = {
@@ -30,6 +33,8 @@ typedef struct {
 } target_event_t;
 
 static QueueHandle_t target_queue;
+static TickType_t last_target_received;
+static bool targets_visible;
 
 static void on_receive(const esp_now_recv_info_t *info, const uint8_t *data, int length)
 {
@@ -108,14 +113,27 @@ cleanup_event_loop:
 
 void BalanceEspNow_Poll(void)
 {
+    if (!target_queue) {
+        return;
+    }
+
     target_event_t event;
-    if (!target_queue || xQueueReceive(target_queue, &event, 0) != pdTRUE ||
-        xTaskGetTickCount() - event.received_at >= pdMS_TO_TICKS(500)) {
+    const bool received = xQueueReceive(target_queue, &event, 0) == pdTRUE;
+    const TickType_t now = xTaskGetTickCount();
+    const TickType_t timeout = pdMS_TO_TICKS(TARGET_TIMEOUT_MS);
+    if (!received || now - event.received_at >= timeout) {
+        if (targets_visible && now - last_target_received >= timeout) {
+            ST7789_SetRemoteTargets(0.0f, 0.0f, false);
+            targets_visible = false;
+        }
         return;
     }
 
     const float speed = event.targets.speed_x100 / 100.0f;
     const float turn = event.targets.turn_x100 / 100.0f;
+    last_target_received = event.received_at;
+    targets_visible = true;
+    ST7789_SetRemoteTargets(speed, turn, true);
     if (BalanceLink_SendTargets(speed, turn)) {
         ESP_LOGI(TAG, "RX -> STM32 | speed=%.2f turn=%.2f", speed, turn);
     } else {
